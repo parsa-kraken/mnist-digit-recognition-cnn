@@ -1,4 +1,5 @@
 """Evaluate a trained MNIST CNN and save a confusion matrix/report."""
+
 from __future__ import annotations
 
 import json
