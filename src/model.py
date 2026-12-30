@@ -1,4 +1,5 @@
 """CNN architecture for classifying MNIST handwritten digits."""
+
 from tensorflow import keras
 from tensorflow.keras import layers
 
