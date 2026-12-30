@@ -1,4 +1,5 @@
 """Load the MNIST dataset from local IDX gzip files or Keras' official cache."""
+
 from __future__ import annotations
 
 import gzip
