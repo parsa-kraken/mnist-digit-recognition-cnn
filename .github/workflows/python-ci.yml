@@ -51,7 +51,7 @@ jobs:
       - name: Run tests
         run: |
           if [ -d tests ] && find tests -type f -name "test_*.py" -print -quit | grep -q .; then
-            pytest -q
+            python -m pytest -q
           else
             echo "::warning::No tests found. Add tests/ to enable test execution."
           fi
