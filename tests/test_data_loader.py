@@ -1,4 +1,5 @@
 """Tests for loading the local MNIST IDX gzip files."""
+
 from __future__ import annotations
 
 import gzip
