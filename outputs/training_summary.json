@@ -1,0 +1,6 @@
+{
+  "test_loss": 0.02463245764374733,
+  "test_accuracy": 0.9919000267982483,
+  "epochs_completed": 8,
+  "model_file": "outputs\\mnist_cnn.keras"
+}

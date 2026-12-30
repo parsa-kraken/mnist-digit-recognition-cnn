@@ -1,0 +1,5 @@
+tensorflow>=2.22,<2.23
+numpy>=2.0
+matplotlib>=3.9
+scikit-learn>=1.6
+Pillow>=11.0
