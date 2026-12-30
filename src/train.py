@@ -1,4 +1,5 @@
 """Train the MNIST CNN and save the model plus training curves."""
+
 from __future__ import annotations
 
 import json
