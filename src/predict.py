@@ -1,4 +1,5 @@
 """Predict a handwritten digit from a user-provided image file."""
+
 from __future__ import annotations
 
 import argparse
