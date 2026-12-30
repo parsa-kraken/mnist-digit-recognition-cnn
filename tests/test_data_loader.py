@@ -47,9 +47,7 @@ def _create_dataset(dataset_dir: Path) -> tuple[np.ndarray, ...]:
 
 def test_load_mnist_reads_and_normalizes_local_files(tmp_path: Path) -> None:
     dataset_dir = tmp_path / "dataset"
-    train_images, train_labels, test_images, test_labels = _create_dataset(
-        dataset_dir
-    )
+    train_images, train_labels, test_images, test_labels = _create_dataset(dataset_dir)
 
     x_train, y_train, x_test, y_test = load_mnist(dataset_dir)
 
