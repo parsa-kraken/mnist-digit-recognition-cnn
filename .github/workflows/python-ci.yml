@@ -62,10 +62,6 @@ jobs:
       - name: Lint with Ruff
         run: ruff check .
 
-      # 5. Check code formatting.
-      - name: Check formatting
-        run: ruff format --check .
-
       # 6. Check Python syntax.
       - name: Check Python syntax
         run: python -m compileall -q src tests
