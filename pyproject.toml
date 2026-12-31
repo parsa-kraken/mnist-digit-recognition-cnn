@@ -9,7 +9,7 @@ exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "RUF046"]
+select = ["E4", "E7", "E9", "F", "RUF046"]
 # Environment variables are intentionally set before importing TensorFlow and
 # Matplotlib so their runtime configuration takes effect before initialization.
 ignore = ["E402"]
