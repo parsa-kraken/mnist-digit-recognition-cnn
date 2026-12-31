@@ -1,5 +1,5 @@
 
-name: Python CI
+name: Python CI and Runtime Testing
 
 on:
   push:
@@ -9,6 +9,15 @@ on:
     branches: [main]
 
   workflow_dispatch:
+    inputs:
+      training_mode:
+        description: "Select model training mode"
+        required: true
+        default: smoke
+        type: choice
+        options:
+          - smoke
+          - full
 
 permissions:
   contents: read
@@ -18,14 +27,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: Code Quality
+  quality-and-runtime:
+    name: Code Quality and Runtime Testing
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      TF_CPP_MIN_LOG_LEVEL: "2"
+      TF_NUM_INTRAOP_THREADS: "2"
+      TF_NUM_INTEROP_THREADS: "2"
 
     steps:
+      # 1. Get repository source code.
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # 2. Set up Python.
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -33,25 +51,157 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
+      # 3. Install project dependencies.
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install ruff pytest
 
+      # 4. Check code quality.
       - name: Lint with Ruff
         run: ruff check .
 
+      # 5. Check code formatting.
       - name: Check formatting
         run: ruff format --check .
 
+      # 6. Check Python syntax.
       - name: Check Python syntax
-        run: python -m compileall -q src
+        run: python -m compileall -q src tests
 
-      - name: Run tests
+      # 7. Run unit tests.
+      - name: Run unit tests
+        run: python -m pytest -q
+
+      # 8. Prepare a clean output directory.
+      - name: Prepare output directory
         run: |
-          if [ -d tests ] && find tests -type f -name "test_*.py" -print -quit | grep -q .; then
-            python -m pytest -q
-          else
-            echo "::warning::No tests found. Add tests/ to enable test execution."
-          fi
+          rm -rf outputs
+          mkdir -p outputs
+
+      # 9. Execute real CNN training.
+      - name: Train CNN Model
+        run: python -m src.train
+        env:
+          MNIST_EPOCHS: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full' && '8' || '1' }}
+          MNIST_MAX_TRAIN_SAMPLES: ${{ github.event_name == 'workflow_dispatch' && inputs.training_mode == 'full' && '0' || '1024' }}
+
+      # 10. Evaluate the trained model.
+      - name: Evaluate Trained Model
+        run: python -m src.evaluate
+
+      # 11. Create a real MNIST inference sample.
+      - name: Create Prediction Sample
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          import numpy as np
+          from PIL import Image
+
+          from src.data_loader import load_mnist
+
+          _, _, x_test, y_test = load_mnist("dataset")
+
+          image_array = np.clip(
+              x_test[0, :, :, 0] * 255.0,
+              0,
+              255,
+          ).astype(np.uint8)
+
+          sample_path = Path("outputs/ci_sample.png")
+          Image.fromarray(image_array).save(sample_path)
+
+          print(f"Prediction sample created: {sample_path}")
+          print(f"Reference label: {int(y_test[0])}")
+          PY
+
+      # 12. Execute real model inference.
+      - name: Run Prediction
+        run: |
+          set -o pipefail
+
+          python -m src.predict \
+            --image outputs/ci_sample.png \
+            | tee outputs/prediction.txt
+
+          grep -Eq \
+            'Predicted digit[[:space:]]*:[[:space:]]*[0-9]' \
+            outputs/prediction.txt
+
+          grep -Eq \
+            'Confidence[[:space:]]*:[[:space:]]*[0-9]+(\.[0-9]+)?%' \
+            outputs/prediction.txt
+
+      # 13. Verify all execution outputs.
+      - name: Verify Runtime Outputs
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          output_dir = Path("outputs")
+
+          required_files = [
+              "mnist_cnn.keras",
+              "training_history.json",
+              "training_summary.json",
+              "training_curves.png",
+              "evaluation_metrics.json",
+              "confusion_matrix.png",
+              "classification_report.txt",
+              "ci_sample.png",
+              "prediction.txt",
+          ]
+
+          missing = [
+              name
+              for name in required_files
+              if not (output_dir / name).is_file()
+          ]
+
+          if missing:
+              raise FileNotFoundError(
+                  f"Missing runtime outputs: {missing}"
+              )
+
+          with (
+              output_dir / "evaluation_metrics.json"
+          ).open(encoding="utf-8") as file:
+              metrics = json.load(file)
+
+          accuracy = metrics["test_accuracy"]
+
+          if not 0.0 <= accuracy <= 1.0:
+              raise ValueError(
+                  f"Invalid test accuracy: {accuracy}"
+              )
+
+          with (
+              output_dir / "training_summary.json"
+          ).open(encoding="utf-8") as file:
+              summary = json.load(file)
+
+          if summary["epochs_completed"] < 1:
+              raise ValueError("No training epoch was completed.")
+
+          print("All runtime checks passed.")
+          print(f"Test accuracy: {accuracy * 100:.2f}%")
+          print(
+              f"Training samples: {summary['training_samples']}"
+          )
+          print(
+              f"Completed epochs: {summary['epochs_completed']}"
+          )
+          PY
+
+      # 14. Save generated results.
+      - name: Upload Execution Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mnist-runtime-results
+          path: outputs/
+          if-no-files-found: warn
+          retention-days: 7
